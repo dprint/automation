@@ -7,6 +7,10 @@ export interface SchemaFormatter {
   getConfigDiagnostics(): unknown[];
   getResolvedConfig(): Record<string, unknown>;
   formatText(request: { filePath: string; fileText: string }): string;
+  /** Used to check the schema's `"x-plugin"` when it has one. */
+  getPluginInfo?(): { configKey?: string };
+  /** Used to check the schema's `"x-plugin"` when it has one. */
+  getFileMatchingInfo?(): { fileExtensions: string[]; fileNames: string[] };
 }
 
 export interface PrepareSchemaOptions {
@@ -63,7 +67,38 @@ interface Schema {
   $defs?: Record<string, SchemaDefinition>;
   "x-sections"?: SchemaSection[];
   "x-playground"?: SchemaPlayground;
+  "x-plugin"?: SchemaPluginInfo;
+  /** The markdown dprint.dev shows on the plugin's page. */
+  "x-overview"?: string;
 }
+
+/**
+ * What https://plugins.dprint.dev says about the plugin (ex. in its
+ * info.json, which `dprint init` and dprint.dev use), which is declared in
+ * the schema's `"x-plugin"`.
+ */
+export interface SchemaPluginInfo {
+  /** The name to show for the plugin (ex. `"typescript"`). */
+  displayName?: string;
+  /** A sentence about what the plugin formats. */
+  description?: string;
+  /** Words to find the plugin by when searching. */
+  keywords?: string[];
+  /** The key of the plugin's configuration, which has to be the plugin's. */
+  configKey?: string;
+  /**
+   * The extensions of the files the plugin formats, without a leading dot. It
+   * can leave out extensions the plugin formats, but can't have ones it doesn't.
+   */
+  fileExtensions?: string[];
+  /** The names of the files the plugin formats, like `fileExtensions`. */
+  fileNames?: string[];
+  /** The globs `dprint init` excludes when the plugin is added (ex. `"**\/node_modules"`). */
+  configExcludes?: string[];
+}
+
+const pluginInfoStringProperties = ["displayName", "description", "configKey"];
+const pluginInfoArrayProperties = ["keywords", "fileExtensions", "fileNames", "configExcludes"];
 
 /**
  * The code the dprint.dev playground starts with when the plugin is selected,
@@ -119,6 +154,10 @@ const IGNORED_PROPERTY_NAMES = new Set(["$schema", "deno", "locked"]);
  * match them, which is when setting a property with a fixed set of values
  * changes another property without an `"x-overrides"` of it, or doesn't
  * change a property that has one.
+ *
+ * When the schema has an `"x-plugin"` (see `SchemaPluginInfo`), it also throws
+ * when its config key isn't the plugin's or it has a file extension or name
+ * the plugin doesn't format.
  */
 export function prepareSchemaForPublish(
   schema: unknown,
@@ -130,7 +169,15 @@ export function prepareSchemaForPublish(
   const usesOverrides = Object.values(root.properties).some((property) => property["x-overrides"] != null);
 
   checkPropertiesAreAccepted();
-  const errors: string[] = [...getOverrideErrors(), ...getSectionErrors(), ...getPlaygroundErrors()];
+  const errors: string[] = [
+    ...getOverrideErrors(),
+    ...getSectionErrors(),
+    ...getPlaygroundErrors(),
+    ...getPluginInfoErrors(),
+    ...(root["x-overview"] == null || typeof root["x-overview"] === "string"
+      ? []
+      : [`The "x-overview" isn't a string of markdown.`]),
+  ];
   for (const [name, definition] of [...Object.entries(definitions), ...Object.entries(root.properties)]) {
     const example = definition["x-example"];
     if (example != null) {
@@ -307,6 +354,52 @@ export function prepareSchemaForPublish(
     }
     playground.extension = extension;
     return [];
+  }
+
+  // checks the plugin info has the right types and matches what the plugin
+  // says about itself
+  function getPluginInfoErrors() {
+    const info: unknown = root["x-plugin"];
+    if (info == null) {
+      return [];
+    }
+    if (typeof info !== "object" || Array.isArray(info)) {
+      return [`The "x-plugin" isn't an object.`];
+    }
+    const errors: string[] = [];
+    for (const [name, value] of Object.entries(info)) {
+      if (pluginInfoStringProperties.includes(name)) {
+        if (typeof value !== "string") {
+          errors.push(`The "x-plugin" property "${name}" isn't a string.`);
+        }
+      } else if (pluginInfoArrayProperties.includes(name)) {
+        if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+          errors.push(`The "x-plugin" property "${name}" isn't an array of strings.`);
+        }
+      } else {
+        errors.push(`The "x-plugin" has an unknown property "${name}".`);
+      }
+    }
+    if (errors.length > 0) {
+      return errors;
+    }
+
+    const { configKey, fileExtensions = [], fileNames = [] } = info as SchemaPluginInfo;
+    const pluginConfigKey = formatter.getPluginInfo?.().configKey;
+    if (configKey != null && pluginConfigKey != null && configKey !== pluginConfigKey) {
+      errors.push(`The "x-plugin" config key is "${configKey}", but the plugin's is "${pluginConfigKey}".`);
+    }
+    if (formatter.getFileMatchingInfo != null) {
+      setConfig({}, "the file matching info");
+      const matching = formatter.getFileMatchingInfo();
+      for (const extension of fileExtensions.filter((extension) => !matching.fileExtensions.includes(extension))) {
+        errors.push(`The "x-plugin" has the file extension "${extension}", which the plugin doesn't format.`);
+      }
+      for (const fileName of fileNames.filter((fileName) => !matching.fileNames.includes(fileName))) {
+        errors.push(`The "x-plugin" has the file name "${fileName}", which the plugin doesn't format.`);
+      }
+    }
+    return errors;
   }
 
   function generateOutputs(propertyName: string, example: SchemaExample) {

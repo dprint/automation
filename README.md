@@ -117,3 +117,21 @@ The schema can also have the code the [playground](https://dprint.dev/playground
 ```
 
 The task fails when the code is over 20,000 characters, doesn't format, or is already formatted.
+
+The schema can also say what https://plugins.dprint.dev lists about the plugin (ex. in the info.json that `dprint init` and https://dprint.dev use) and have the overview that https://dprint.dev shows on the plugin's page, in markdown:
+
+```jsonc
+"x-plugin": {
+  "displayName": "typescript",
+  "description": "TypeScript/JavaScript code formatter.",
+  "keywords": ["typescript", "javascript"],
+  "configKey": "typescript",
+  // can leave out extensions and file names the plugin formats, but can't have others
+  "fileExtensions": ["ts", "tsx", "js", "jsx"],
+  "fileNames": [],
+  "configExcludes": ["**/node_modules"]
+},
+"x-overview": "Formats TypeScript and JavaScript.\n\n## Install and Setup\n\n..."
+```
+
+The task fails when the `x-plugin` has a property with the wrong type or an unknown property, its config key isn't the plugin's, or it has a file extension or name that the plugin doesn't format.
