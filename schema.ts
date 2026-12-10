@@ -471,3 +471,36 @@ export function prepareSchemaForPublish(
     }
   }
 }
+
+export interface PrepareSchemaForReleaseOptions {
+  /** The version being released, which replaces the `0.0.0` in the schema's `$id`. */
+  version: string;
+  /** The markdown to add as the schema's `"x-overview"`. */
+  overview?: string;
+  /**
+   * The npm package of the plugin (ex. `"@dprint/typescript"`), whose
+   * specifier in the overview (ex. `"npm:@dprint/typescript@x.x.x"`) gets the
+   * released version. Other plugins' specifiers keep their `x.x.x`, which
+   * dprint.dev replaces with their latest versions.
+   */
+  npmPackage?: string;
+}
+
+/**
+ * Prepares a plugin's config schema to be uploaded to a release by setting
+ * the version in its `$id` (ex.
+ * `https://plugins.dprint.dev/dprint/dprint-plugin-typescript/0.0.0/schema.json`)
+ * and adding the overview of the plugin's page on dprint.dev.
+ */
+export function prepareSchemaForRelease(schema: unknown, options: PrepareSchemaForReleaseOptions): void {
+  const root = schema as { $id?: unknown; "x-overview"?: string };
+  if (typeof root.$id !== "string" || !root.$id.includes("/0.0.0/")) {
+    throw new Error(`The schema's $id doesn't have a 0.0.0 version to replace: ${root.$id}`);
+  }
+  root.$id = root.$id.replace("/0.0.0/", `/${options.version}/`);
+  if (options.overview != null) {
+    root["x-overview"] = options.npmPackage == null
+      ? options.overview
+      : options.overview.replaceAll(`npm:${options.npmPackage}@x.x.x`, `npm:${options.npmPackage}@${options.version}`);
+  }
+}

@@ -1,5 +1,11 @@
 import { assertEquals, assertThrows } from "@std/assert";
-import { prepareSchemaForPublish, type SchemaExample, type SchemaFormatter, type SchemaPlayground } from "./schema.ts";
+import {
+  prepareSchemaForPublish,
+  prepareSchemaForRelease,
+  type SchemaExample,
+  type SchemaFormatter,
+  type SchemaPlayground,
+} from "./schema.ts";
 
 Deno.test("adds the output of each value to the examples", () => {
   const semicolonsExample: SchemaExample = { input: ["a", "b"] };
@@ -331,4 +337,39 @@ Deno.test("throws when the plugin info doesn't match the plugin", () => {
     `The "x-plugin" has the file name "Dockerfile", which the plugin doesn't format.`,
   );
   check({ "x-overview": ["a"] }, `The "x-overview" isn't a string of markdown.`);
+});
+
+Deno.test("sets the version and overview of a schema for a release", () => {
+  const schema: Record<string, unknown> = {
+    $id: "https://plugins.dprint.dev/dprint/dprint-plugin-markdown/0.0.0/schema.json",
+    properties: {},
+  };
+  prepareSchemaForRelease(schema, {
+    version: "0.20.1",
+    overview: `"npm:@dprint/markdown@x.x.x", "npm:@dprint/json@x.x.x", "npm:@dprint/markdown@x.x.x"`,
+    npmPackage: "@dprint/markdown",
+  });
+  assertEquals(schema, {
+    $id: "https://plugins.dprint.dev/dprint/dprint-plugin-markdown/0.20.1/schema.json",
+    properties: {},
+    // other plugins keep their placeholder
+    "x-overview": `"npm:@dprint/markdown@0.20.1", "npm:@dprint/json@x.x.x", "npm:@dprint/markdown@0.20.1"`,
+  });
+
+  // without an overview or npm package
+  const other = { $id: "https://plugins.dprint.dev/a/b/0.0.0/schema.json" };
+  prepareSchemaForRelease(other, { version: "1.0.0" });
+  assertEquals(other, { $id: "https://plugins.dprint.dev/a/b/1.0.0/schema.json" });
+  const unversioned: Record<string, unknown> = { $id: "https://plugins.dprint.dev/a/b/0.0.0/schema.json" };
+  prepareSchemaForRelease(unversioned, { version: "1.0.0", overview: "npm:@a/b@x.x.x" });
+  assertEquals(unversioned["x-overview"], "npm:@a/b@x.x.x");
+});
+
+Deno.test("throws when the schema's $id doesn't have a version to replace", () => {
+  assertThrows(
+    () => prepareSchemaForRelease({ $id: "https://plugins.dprint.dev/a/b/1.0.0/schema.json" }, { version: "1.0.1" }),
+    Error,
+    "The schema's $id doesn't have a 0.0.0 version to replace",
+  );
+  assertThrows(() => prepareSchemaForRelease({}, { version: "1.0.1" }));
 });

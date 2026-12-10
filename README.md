@@ -134,10 +134,12 @@ The schema can also say what https://plugins.dprint.dev lists about the plugin (
 "x-overview": "Formats TypeScript and JavaScript.\n\n## Install and Setup\n\n..."
 ```
 
-Markdown is awkward to write in a JSON string, so it's easier to keep the overview in a file (ex. `deployment/overview.md`) and add it to the schema when releasing. This also puts the release's version (from the schema's `$id`) in the plugin's own npm specifier:
+Markdown is awkward to write in a JSON string, so it's easier to keep the overview in an `overview.md` beside the schema and add it when releasing. The release-schema task does that and sets the version in the schema's `$id` (ex. `https://plugins.dprint.dev/dprint/dprint-plugin-typescript/0.0.0/schema.json`):
 
 ```sh
-jq --rawfile overview deployment/overview.md '(.["$id"] | split("/")[-2]) as $version | . + {"x-overview": ($overview | gsub("npm:@example/plugin@x\\.x\\.x"; "npm:@example/plugin@\($version)"))}' deployment/schema.json > schema.tmp.json && mv schema.tmp.json deployment/schema.json
+deno run -A jsr:@dprint/automation/tasks/release-schema deployment/schema.json 0.97.0 --npm @dprint/typescript
 ```
+
+The overview's npm specifier of the plugin (ex. `"npm:@dprint/typescript@x.x.x"`) gets the version, while those of other plugins keep their `x.x.x`, which dprint.dev replaces with their latest versions. Use `--overview <path>` for an overview somewhere else.
 
 The task fails when the `x-plugin` has a property with the wrong type or an unknown property, its config key isn't the plugin's, or it has a file extension or name that the plugin doesn't format.
