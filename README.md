@@ -134,4 +134,10 @@ The schema can also say what https://plugins.dprint.dev lists about the plugin (
 "x-overview": "Formats TypeScript and JavaScript.\n\n## Install and Setup\n\n..."
 ```
 
+Markdown is awkward to write in a JSON string, so it's easier to keep the overview in a file (ex. `deployment/overview.md`) and add it to the schema when releasing:
+
+```sh
+jq --rawfile overview deployment/overview.md '. + {"x-overview": $overview}' deployment/schema.json > schema.tmp.json && mv schema.tmp.json deployment/schema.json
+```
+
 The task fails when the `x-plugin` has a property with the wrong type or an unknown property, its config key isn't the plugin's, or it has a file extension or name that the plugin doesn't format.
