@@ -9,7 +9,8 @@
   "exports": {
     ".": "./mod.ts",
     "./tasks/publish-release": "./tasks/publish-release.ts",
-    "./tasks/publish-schema": "./tasks/publish-schema.ts"
+    "./tasks/publish-schema": "./tasks/publish-schema.ts",
+    "./tasks/release-schema": "./tasks/release-schema.ts"
   },
   "lint": {
     "rules": {

@@ -117,3 +117,33 @@ The schema can also have the code the [playground](https://dprint.dev/playground
 ```
 
 The task fails when the code is over 20,000 characters, doesn't format, or is already formatted.
+
+The schema can also say what https://plugins.dprint.dev lists about the plugin (ex. in the info.json that `dprint init` and https://dprint.dev use) and have the overview that https://dprint.dev shows on the plugin's page, in markdown:
+
+```jsonc
+"x-plugin": {
+  "displayName": "typescript",
+  "description": "TypeScript/JavaScript code formatter.",
+  "keywords": ["typescript", "javascript"],
+  "configKey": "typescript",
+  // can leave out extensions and file names the plugin formats, but can't have others
+  "fileExtensions": ["ts", "tsx", "js", "jsx"],
+  "fileNames": [],
+  "configExcludes": ["**/node_modules"],
+  // optional, the configuration `dprint init` adds for the plugin
+  "defaultConfig": { "associations": ["**/*.mts"] },
+  // optional, configuration `dprint init` merges in when it finds files with these extensions
+  "configItems": [{ "match": { "fileExtensions": ["sh"] }, "config": { "commands": [{ "command": "shfmt", "exts": ["sh"] }] } }]
+},
+"x-overview": "Formats TypeScript and JavaScript.\n\n## Install and Setup\n\n..."
+```
+
+Markdown is awkward to write in a JSON string, so it's easier to keep the overview in an `overview.md` beside the schema and add it when releasing. The release-schema task does that and sets the version in the schema's `$id` (ex. `https://plugins.dprint.dev/dprint/dprint-plugin-typescript/0.0.0/schema.json`):
+
+```sh
+deno run -A jsr:@dprint/automation/tasks/release-schema deployment/schema.json 0.97.0 --npm @dprint/typescript
+```
+
+The overview's npm specifier of the plugin (ex. `"npm:@dprint/typescript@x.x.x"`) gets the version, while those of other plugins keep their `x.x.x`, which dprint.dev replaces with their latest versions. Use `--overview <path>` for an overview somewhere else.
+
+The task fails when the `x-plugin` has a property with the wrong type or an unknown property, its config key isn't the plugin's, or it has a file extension or name that the plugin doesn't format.

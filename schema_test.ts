@@ -1,5 +1,11 @@
 import { assertEquals, assertThrows } from "@std/assert";
-import { prepareSchemaForPublish, type SchemaExample, type SchemaFormatter, type SchemaPlayground } from "./schema.ts";
+import {
+  prepareSchemaForPublish,
+  prepareSchemaForRelease,
+  type SchemaExample,
+  type SchemaFormatter,
+  type SchemaPlayground,
+} from "./schema.ts";
 
 Deno.test("adds the output of each value to the examples", () => {
   const semicolonsExample: SchemaExample = { input: ["a", "b"] };
@@ -253,10 +259,20 @@ Deno.test("throws when the playground's code can't be used", () => {
 
 // creates a formatter that accepts the given properties and outputs the file
 // path and config before the text, where a property in `overrides` resolves to
-// the value of the property it overrides when it isn't set
-function createFormatter(propertyNames: string[], overrides: Record<string, string> = {}): SchemaFormatter {
+// the value of the property it overrides when it isn't set. it says what it
+// formats when given `plugin`
+function createFormatter(
+  propertyNames: string[],
+  overrides: Record<string, string> = {},
+  plugin?: { configKey: string; fileExtensions: string[]; fileNames: string[] },
+): SchemaFormatter {
   let config: Record<string, unknown> = {};
+  const pluginMethods: Partial<SchemaFormatter> = plugin == null ? {} : {
+    getPluginInfo: () => ({ configKey: plugin.configKey }),
+    getFileMatchingInfo: () => ({ fileExtensions: plugin.fileExtensions, fileNames: plugin.fileNames }),
+  };
   return {
+    ...pluginMethods,
     setConfig(_globalConfig, pluginConfig) {
       config = pluginConfig;
     },
@@ -276,3 +292,94 @@ function createFormatter(propertyNames: string[], overrides: Record<string, stri
     },
   };
 }
+
+Deno.test("allows plugin info that matches the plugin", () => {
+  const formatter = createFormatter([], {}, {
+    configKey: "typescript",
+    fileExtensions: ["ts", "tsx"],
+    fileNames: ["a"],
+  });
+  const schema = {
+    "x-plugin": {
+      displayName: "typescript",
+      description: "TypeScript code formatter.",
+      keywords: ["typescript"],
+      configKey: "typescript",
+      // a plugin's extensions and file names can be left out
+      fileExtensions: ["ts"],
+      fileNames: [],
+      configExcludes: ["**/node_modules"],
+      defaultConfig: { associations: ["**/*.mts"] },
+      configItems: [{ match: { fileExtensions: ["sh"] }, config: { commands: [{ command: "shfmt", exts: ["sh"] }] } }],
+    },
+    "x-overview": "Formats TypeScript.",
+    properties: {},
+  };
+  prepareSchemaForPublish(schema, formatter);
+  // a formatter that can't say what it formats
+  prepareSchemaForPublish(schema, createFormatter([]));
+});
+
+Deno.test("throws when the plugin info doesn't match the plugin", () => {
+  const formatter = createFormatter([], {}, { configKey: "typescript", fileExtensions: ["ts"], fileNames: [] });
+  const check = (schema: Record<string, unknown>, message: string) =>
+    assertThrows(() => prepareSchemaForPublish({ properties: {}, ...schema }, formatter), Error, message);
+
+  check({ "x-plugin": [] }, `The "x-plugin" isn't an object.`);
+  check({ "x-plugin": { description: 1 } }, `The "x-plugin" property "description" isn't a string.`);
+  check({ "x-plugin": { keywords: "a" } }, `The "x-plugin" property "keywords" isn't an array of strings.`);
+  check({ "x-plugin": { fileExtension: ["ts"] } }, `The "x-plugin" has an unknown property "fileExtension".`);
+  check({ "x-plugin": { configKey: "ts" } }, `The "x-plugin" config key is "ts", but the plugin's is "typescript".`);
+  check(
+    { "x-plugin": { fileExtensions: ["ts", "js"] } },
+    `The "x-plugin" has the file extension "js", which the plugin doesn't format.`,
+  );
+  check(
+    { "x-plugin": { fileNames: ["Dockerfile"] } },
+    `The "x-plugin" has the file name "Dockerfile", which the plugin doesn't format.`,
+  );
+  check({ "x-plugin": { defaultConfig: [] } }, `The "x-plugin" property "defaultConfig" isn't an object.`);
+  for (
+    const configItems of [{}, [{ config: {} }], [{ match: { fileExtensions: "sh" }, config: {} }], [{
+      match: { fileExtensions: [] },
+    }]]
+  ) {
+    check({ "x-plugin": { configItems } }, `The "x-plugin" property "configItems" isn't an array of objects`);
+  }
+  check({ "x-overview": ["a"] }, `The "x-overview" isn't a string of markdown.`);
+});
+
+Deno.test("sets the version and overview of a schema for a release", () => {
+  const schema: Record<string, unknown> = {
+    $id: "https://plugins.dprint.dev/dprint/dprint-plugin-markdown/0.0.0/schema.json",
+    properties: {},
+  };
+  prepareSchemaForRelease(schema, {
+    version: "0.20.1",
+    overview: `"npm:@dprint/markdown@x.x.x", "npm:@dprint/json@x.x.x", "npm:@dprint/markdown@x.x.x"`,
+    npmPackage: "@dprint/markdown",
+  });
+  assertEquals(schema, {
+    $id: "https://plugins.dprint.dev/dprint/dprint-plugin-markdown/0.20.1/schema.json",
+    properties: {},
+    // other plugins keep their placeholder
+    "x-overview": `"npm:@dprint/markdown@0.20.1", "npm:@dprint/json@x.x.x", "npm:@dprint/markdown@0.20.1"`,
+  });
+
+  // without an overview or npm package
+  const other = { $id: "https://plugins.dprint.dev/a/b/0.0.0/schema.json" };
+  prepareSchemaForRelease(other, { version: "1.0.0" });
+  assertEquals(other, { $id: "https://plugins.dprint.dev/a/b/1.0.0/schema.json" });
+  const unversioned: Record<string, unknown> = { $id: "https://plugins.dprint.dev/a/b/0.0.0/schema.json" };
+  prepareSchemaForRelease(unversioned, { version: "1.0.0", overview: "npm:@a/b@x.x.x" });
+  assertEquals(unversioned["x-overview"], "npm:@a/b@x.x.x");
+});
+
+Deno.test("throws when the schema's $id doesn't have a version to replace", () => {
+  assertThrows(
+    () => prepareSchemaForRelease({ $id: "https://plugins.dprint.dev/a/b/1.0.0/schema.json" }, { version: "1.0.1" }),
+    Error,
+    "The schema's $id doesn't have a 0.0.0 version to replace",
+  );
+  assertThrows(() => prepareSchemaForRelease({}, { version: "1.0.1" }));
+});
