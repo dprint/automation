@@ -73,7 +73,7 @@ A wasm plugin's config schema can have code examples that https://dprint.dev sho
 Then on CI, after building the plugin, run:
 
 ```shell
-deno run -A jsr:@dprint/automation/tasks/publish-schema path/to/plugin.wasm path/to/schema.json --extension ts
+deno run -A jsr:@dprint/automation@0.16.0/tasks/publish-schema path/to/plugin.wasm path/to/schema.json --extension ts
 ```
 
 This formats each example's input with each value of its property and adds the outputs to the schema as `"outputs": { "<value>": "<formatted text>" }`, where a value that isn't a string is in JSON (ex. `"true"`). Upload the schema to the release after it runs.
@@ -141,7 +141,7 @@ The schema can also say what https://plugins.dprint.dev lists about the plugin (
 Markdown is awkward to write in a JSON string, so it's easier to keep the overview in an `overview.md` beside the schema and add it when releasing. The release-schema task does that and sets the version in the schema's `$id` (ex. `https://plugins.dprint.dev/dprint/dprint-plugin-typescript/0.0.0/schema.json`):
 
 ```sh
-deno run -A jsr:@dprint/automation/tasks/release-schema deployment/schema.json 0.97.0 --npm @dprint/typescript
+deno run -A jsr:@dprint/automation@0.16.0/tasks/release-schema deployment/schema.json 0.97.0 --npm @dprint/typescript
 ```
 
 The overview's npm specifier of the plugin (ex. `"npm:@dprint/typescript@x.x.x"`) gets the version, while those of other plugins keep their `x.x.x`, which dprint.dev replaces with their latest versions. Use `--overview <path>` for an overview somewhere else.
