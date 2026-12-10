@@ -309,6 +309,8 @@ Deno.test("allows plugin info that matches the plugin", () => {
       fileExtensions: ["ts"],
       fileNames: [],
       configExcludes: ["**/node_modules"],
+      defaultConfig: { associations: ["**/*.mts"] },
+      configItems: [{ match: { fileExtensions: ["sh"] }, config: { commands: [{ command: "shfmt", exts: ["sh"] }] } }],
     },
     "x-overview": "Formats TypeScript.",
     properties: {},
@@ -336,6 +338,14 @@ Deno.test("throws when the plugin info doesn't match the plugin", () => {
     { "x-plugin": { fileNames: ["Dockerfile"] } },
     `The "x-plugin" has the file name "Dockerfile", which the plugin doesn't format.`,
   );
+  check({ "x-plugin": { defaultConfig: [] } }, `The "x-plugin" property "defaultConfig" isn't an object.`);
+  for (
+    const configItems of [{}, [{ config: {} }], [{ match: { fileExtensions: "sh" }, config: {} }], [{
+      match: { fileExtensions: [] },
+    }]]
+  ) {
+    check({ "x-plugin": { configItems } }, `The "x-plugin" property "configItems" isn't an array of objects`);
+  }
   check({ "x-overview": ["a"] }, `The "x-overview" isn't a string of markdown.`);
 });
 

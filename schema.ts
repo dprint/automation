@@ -95,6 +95,22 @@ export interface SchemaPluginInfo {
   fileNames?: string[];
   /** The globs `dprint init` excludes when the plugin is added (ex. `"**\/node_modules"`). */
   configExcludes?: string[];
+  /**
+   * The configuration `dprint init` adds for the plugin (ex. associations it
+   * recommends, like `{ "associations": ["**\/Dockerfile.*"] }`).
+   */
+  defaultConfig?: Record<string, unknown>;
+  /**
+   * Configuration `dprint init` merges into the plugin's when it finds files
+   * with one of the extensions in the current directory.
+   */
+  configItems?: SchemaPluginConfigItem[];
+}
+
+/** Configuration `dprint init` adds when it finds certain files. */
+export interface SchemaPluginConfigItem {
+  match: { fileExtensions: string[] };
+  config: Record<string, unknown>;
 }
 
 const pluginInfoStringProperties = ["displayName", "description", "configKey"];
@@ -376,6 +392,16 @@ export function prepareSchemaForPublish(
         if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
           errors.push(`The "x-plugin" property "${name}" isn't an array of strings.`);
         }
+      } else if (name === "defaultConfig") {
+        if (!isObject(value)) {
+          errors.push(`The "x-plugin" property "defaultConfig" isn't an object.`);
+        }
+      } else if (name === "configItems") {
+        if (!Array.isArray(value) || !value.every(isConfigItem)) {
+          errors.push(
+            `The "x-plugin" property "configItems" isn't an array of objects with a "match" of "fileExtensions" and a "config".`,
+          );
+        }
       } else {
         errors.push(`The "x-plugin" has an unknown property "${name}".`);
       }
@@ -503,4 +529,16 @@ export function prepareSchemaForRelease(schema: unknown, options: PrepareSchemaF
       ? options.overview
       : options.overview.replaceAll(`npm:${options.npmPackage}@x.x.x`, `npm:${options.npmPackage}@${options.version}`);
   }
+}
+
+function isConfigItem(value: unknown) {
+  if (!isObject(value) || !isObject(value.match) || !isObject(value.config)) {
+    return false;
+  }
+  const extensions = value.match.fileExtensions;
+  return Array.isArray(extensions) && extensions.every((extension) => typeof extension === "string");
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value != null && !Array.isArray(value);
 }

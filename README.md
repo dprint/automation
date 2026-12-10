@@ -129,7 +129,11 @@ The schema can also say what https://plugins.dprint.dev lists about the plugin (
   // can leave out extensions and file names the plugin formats, but can't have others
   "fileExtensions": ["ts", "tsx", "js", "jsx"],
   "fileNames": [],
-  "configExcludes": ["**/node_modules"]
+  "configExcludes": ["**/node_modules"],
+  // optional, the configuration `dprint init` adds for the plugin
+  "defaultConfig": { "associations": ["**/*.mts"] },
+  // optional, configuration `dprint init` merges in when it finds files with these extensions
+  "configItems": [{ "match": { "fileExtensions": ["sh"] }, "config": { "commands": [{ "command": "shfmt", "exts": ["sh"] }] } }]
 },
 "x-overview": "Formats TypeScript and JavaScript.\n\n## Install and Setup\n\n..."
 ```
