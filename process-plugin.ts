@@ -27,6 +27,13 @@ export type Platform =
   | "windows-x86_64"
   | "windows-aarch64";
 
+/**
+ * A key of an entry in a process plugin's `plugin.json` file, which is a
+ * platform or `"any"` for what's used when there isn't an entry for the
+ * current platform (requires dprint 0.67 or later).
+ */
+export type ManifestPlatform = Platform | "any";
+
 export function getStandardZipFileName(pluginName: string, platform: Platform): string {
   switch (platform) {
     case "darwin-x86_64":
@@ -89,13 +96,23 @@ export function getCurrentPlatform():
 }
 
 export interface AddPlatformOptions {
-  /** The platform this is for. */
-  platform: Platform;
+  /** The platform this is for, or `"any"` for every platform without its own entry. */
+  platform: ManifestPlatform;
   /** The path to the zip file on the file system. */
   zipFilePath: string;
   /** The url that this zip file will be distributed at. */
   zipUrl: string;
+  /** What to run instead of the plugin's executable in the zip file (see {@link ManifestCommand}). */
+  command?: ManifestCommand;
 }
+
+/**
+ * The executable and arguments to run instead of the executable with the
+ * plugin's name in the zip file (ex. `["node", "./main.mjs"]`). Items that
+ * start with `./` are paths in the extracted zip file and an executable
+ * without one is looked up on the path (requires dprint 0.67 or later).
+ */
+export type ManifestCommand = [string, ...string[]];
 
 export interface PluginFileBuilderOptions {
   /** Name of the plugin. */
@@ -127,10 +144,12 @@ export class PluginFileBuilder {
     const fileBytes = await Deno.readFile(options.zipFilePath);
     const checksum = await getChecksum(fileBytes);
     console.log(options.zipFilePath + ": " + checksum);
-    this.#output[options.platform] = {
-      "reference": options.zipUrl,
-      "checksum": checksum,
-    };
+    this.addPlatformEntry({
+      platform: options.platform,
+      reference: options.zipUrl,
+      checksum,
+      command: options.command,
+    });
   }
 
   /**
@@ -138,10 +157,19 @@ export class PluginFileBuilder {
    * checksum doesn't correspond to a single file on disk (e.g. it covers
    * a npm tarball that has already been packed and hashed).
    */
-  addPlatformEntry(options: { platform: Platform; reference: string; checksum: string }) {
+  addPlatformEntry(
+    options: { platform: ManifestPlatform; reference: string; checksum: string; command?: ManifestCommand },
+  ) {
+    if (options.command != null && options.command.length === 0) {
+      throw new Error("The command must start with the executable to run.");
+    }
+    if (options.command != null && options.reference.startsWith("npm:")) {
+      throw new Error(`An npm reference can't have a command, which is only for a zip file: ${options.reference}`);
+    }
     this.#output[options.platform] = {
       "reference": options.reference,
       "checksum": options.checksum,
+      ...(options.command != null ? { "command": options.command } : {}),
     };
   }
 

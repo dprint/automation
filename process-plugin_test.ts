@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertThrows } from "@std/assert";
 import { getChecksum } from "./hash.ts";
 import {
   createDprintOrgNpmPackages,
@@ -69,6 +69,57 @@ Deno.test("PluginFileBuilder outputs canonical schema and matching checksum", as
       await getChecksum(new TextEncoder().encode(builder.outputText())),
     );
   });
+});
+
+Deno.test("PluginFileBuilder adds an entry for any platform with a command", async () => {
+  await withTempDir(async (root) => {
+    const zipPath = `${root}/z.zip`;
+    const bytes = new Uint8Array([1, 2, 3]);
+    await Deno.writeFile(zipPath, bytes);
+
+    const builder = new PluginFileBuilder({ name: "foo", version: "1.0.0" });
+    await builder.addPlatform({
+      platform: "any",
+      zipFilePath: zipPath,
+      zipUrl: "https://example.com/foo.zip",
+      command: ["node", "./main.mjs"],
+    });
+
+    assertEquals(JSON.parse(builder.outputText()), {
+      schemaVersion: 2,
+      kind: "process",
+      name: "foo",
+      version: "1.0.0",
+      any: {
+        reference: "https://example.com/foo.zip",
+        checksum: await getChecksum(bytes),
+        command: ["node", "./main.mjs"],
+      },
+    });
+  });
+});
+
+Deno.test("PluginFileBuilder rejects an invalid command", () => {
+  const builder = new PluginFileBuilder({ name: "foo", version: "1.0.0" });
+  assertThrows(
+    // @ts-expect-error the type also requires the executable
+    () => builder.addPlatformEntry({ platform: "any", reference: "./foo.zip", checksum: "a", command: [] }),
+    Error,
+    "The command must start with the executable to run.",
+  );
+  assertThrows(
+    () =>
+      builder.addPlatformEntry({
+        platform: "any",
+        reference: "npm:foo-any@1.0.0/foo",
+        checksum: "a",
+        command: ["node", "./main.mjs"],
+      }),
+    Error,
+    "An npm reference can't have a command, which is only for a zip file: npm:foo-any@1.0.0/foo",
+  );
+  // nothing was added
+  assertEquals(JSON.parse(builder.outputText()).any, undefined);
 });
 
 Deno.test("PluginFileBuilder.writeToPath writes outputText verbatim", async () => {

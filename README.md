@@ -41,6 +41,20 @@ await builder.addPlatform({
 await builder.writeToPath("plugin.json");
 ```
 
+A plugin that runs the same way on every platform (ex. a script run by an interpreter that's already installed) can add a single entry for `"any"` platform, which is used when there isn't an entry for the current platform. Provide a `command` to run something other than the executable with the plugin's name in the zip file (requires dprint 0.67 or later):
+
+```ts
+await builder.addPlatform({
+  platform: "any",
+  zipFilePath: "path/to/your-plugin-name.zip",
+  zipUrl:
+    `https://plugins.dprint.dev/your-org-or-user/your-repo-name/${builder.version}/asset/your-plugin-name.zip`,
+  // items that start with `./` are paths in the extracted zip file
+  // and an executable without one is looked up on the path
+  command: ["node", "./main.mjs"],
+});
+```
+
 1. Build each plugin for each platform.
 2. Zip the binaries into zip files.
 3. Run this script:
