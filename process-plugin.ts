@@ -29,10 +29,21 @@ export type Platform =
 
 /**
  * A key of an entry in a process plugin's `plugin.json` file, which is a
- * platform or `"any"` for what's used when there isn't an entry for the
- * current platform (requires dprint 0.67 or later).
+ * platform or `"any"` for what's used when no other entry matches the current
+ * platform, including dprint's fallbacks (ex. the x86_64 entry on aarch64)
+ * (requires dprint 0.67 or later).
  */
 export type ManifestPlatform = Platform | "any";
+
+/**
+ * The executable and arguments to run instead of the executable with the
+ * plugin's name in the zip file (ex. `["node", "./main.mjs"]`), which go
+ * before the arguments dprint provides. Items that start with `./` are paths
+ * in the extracted zip file, which must exist, and an executable without one
+ * is looked up on the path. On Windows, that needs to be an `.exe` (ex. `node`
+ * works, but not `npx`, which is `npx.cmd`). Requires dprint 0.67 or later.
+ */
+export type ManifestCommand = [string, ...string[]];
 
 export function getStandardZipFileName(pluginName: string, platform: Platform): string {
   switch (platform) {
@@ -96,7 +107,7 @@ export function getCurrentPlatform():
 }
 
 export interface AddPlatformOptions {
-  /** The platform this is for, or `"any"` for every platform without its own entry. */
+  /** The platform this is for (see {@link ManifestPlatform}). */
   platform: ManifestPlatform;
   /** The path to the zip file on the file system. */
   zipFilePath: string;
@@ -106,13 +117,16 @@ export interface AddPlatformOptions {
   command?: ManifestCommand;
 }
 
-/**
- * The executable and arguments to run instead of the executable with the
- * plugin's name in the zip file (ex. `["node", "./main.mjs"]`). Items that
- * start with `./` are paths in the extracted zip file and an executable
- * without one is looked up on the path (requires dprint 0.67 or later).
- */
-export type ManifestCommand = [string, ...string[]];
+export interface AddPlatformEntryOptions {
+  /** The platform this is for (see {@link ManifestPlatform}). */
+  platform: ManifestPlatform;
+  /** The url or path of what the entry is for (ex. a zip file or `npm:<package>@<version>/<executable>`). */
+  reference: string;
+  /** The SHA-256 checksum of what the reference is. */
+  checksum: string;
+  /** What to run instead of the plugin's executable in the zip file (see {@link ManifestCommand}). */
+  command?: ManifestCommand;
+}
 
 export interface PluginFileBuilderOptions {
   /** Name of the plugin. */
@@ -157,11 +171,12 @@ export class PluginFileBuilder {
    * checksum doesn't correspond to a single file on disk (e.g. it covers
    * a npm tarball that has already been packed and hashed).
    */
-  addPlatformEntry(
-    options: { platform: ManifestPlatform; reference: string; checksum: string; command?: ManifestCommand },
-  ) {
+  addPlatformEntry(options: AddPlatformEntryOptions) {
     if (options.command != null && options.command.length === 0) {
       throw new Error("The command must start with the executable to run.");
+    }
+    if (options.command?.some((item) => item.length === 0)) {
+      throw new Error(`The command can't have an empty item: ${JSON.stringify(options.command)}`);
     }
     if (options.command != null && options.reference.startsWith("npm:")) {
       throw new Error(`An npm reference can't have a command, which is only for a zip file: ${options.reference}`);
@@ -169,7 +184,8 @@ export class PluginFileBuilder {
     this.#output[options.platform] = {
       "reference": options.reference,
       "checksum": options.checksum,
-      ...(options.command != null ? { "command": options.command } : {}),
+      // copied so changing the caller's array doesn't change the output
+      ...(options.command != null ? { "command": [...options.command] } : {}),
     };
   }
 

@@ -3,6 +3,7 @@ import { getChecksum } from "./hash.ts";
 import {
   createDprintOrgNpmPackages,
   getStandardZipFileName,
+  type ManifestCommand,
   type Platform,
   PluginFileBuilder,
 } from "./process-plugin.ts";
@@ -78,18 +79,27 @@ Deno.test("PluginFileBuilder adds an entry for any platform with a command", asy
     await Deno.writeFile(zipPath, bytes);
 
     const builder = new PluginFileBuilder({ name: "foo", version: "1.0.0" });
+    builder.addPlatformEntry({
+      platform: "linux-x86_64",
+      reference: "https://example.com/foo-linux.zip",
+      checksum: "a",
+    });
+    const command: ManifestCommand = ["node", "./main.mjs"];
     await builder.addPlatform({
       platform: "any",
       zipFilePath: zipPath,
       zipUrl: "https://example.com/foo.zip",
-      command: ["node", "./main.mjs"],
+      command,
     });
+    // the output has a copy of the command
+    command[1] = "./other.mjs";
 
     assertEquals(JSON.parse(builder.outputText()), {
       schemaVersion: 2,
       kind: "process",
       name: "foo",
       version: "1.0.0",
+      "linux-x86_64": { reference: "https://example.com/foo-linux.zip", checksum: "a" },
       any: {
         reference: "https://example.com/foo.zip",
         checksum: await getChecksum(bytes),
@@ -117,6 +127,11 @@ Deno.test("PluginFileBuilder rejects an invalid command", () => {
       }),
     Error,
     "An npm reference can't have a command, which is only for a zip file: npm:foo-any@1.0.0/foo",
+  );
+  assertThrows(
+    () => builder.addPlatformEntry({ platform: "any", reference: "./foo.zip", checksum: "a", command: ["node", ""] }),
+    Error,
+    `The command can't have an empty item: ["node",""]`,
   );
   // nothing was added
   assertEquals(JSON.parse(builder.outputText()).any, undefined);
