@@ -27,6 +27,26 @@ export type Platform =
   | "windows-x86_64"
   | "windows-aarch64";
 
+/**
+ * A key of an entry in a process plugin's `plugin.json` file, which is a
+ * platform or `"any"` for what's used when no other entry matches the current
+ * platform, including dprint's fallbacks (ex. the x86_64 entry on aarch64)
+ * (requires dprint 0.67 or later).
+ */
+export type ManifestPlatform = Platform | "any";
+
+/**
+ * The executable and arguments to run instead of the executable with the
+ * plugin's name in the zip file (ex. `["node", "./main.mjs"]`), which go
+ * before the arguments dprint provides. Items that start with `./` are paths
+ * in the extracted zip file, which must exist and can't be outside of it. The
+ * executable is either one of those or a name that's looked up on the path.
+ * On Windows, that needs to be an `.exe` (ex. `node` works, but not `npx`,
+ * which is `npx.cmd`). It's started in the directory of the extracted zip
+ * file. Requires dprint 0.67 or later.
+ */
+export type ManifestCommand = [string, ...string[]];
+
 export function getStandardZipFileName(pluginName: string, platform: Platform): string {
   switch (platform) {
     case "darwin-x86_64":
@@ -89,12 +109,25 @@ export function getCurrentPlatform():
 }
 
 export interface AddPlatformOptions {
-  /** The platform this is for. */
-  platform: Platform;
+  /** The platform this is for (see {@link ManifestPlatform}). */
+  platform: ManifestPlatform;
   /** The path to the zip file on the file system. */
   zipFilePath: string;
   /** The url that this zip file will be distributed at. */
   zipUrl: string;
+  /** What to run instead of the plugin's executable in the zip file (see {@link ManifestCommand}). */
+  command?: ManifestCommand;
+}
+
+export interface AddPlatformEntryOptions {
+  /** The platform this is for (see {@link ManifestPlatform}). */
+  platform: ManifestPlatform;
+  /** The url or path of what the entry is for (ex. a zip file or `npm:<package>@<version>/<executable>`). */
+  reference: string;
+  /** The SHA-256 checksum of what the reference is. */
+  checksum: string;
+  /** What to run instead of the plugin's executable in the zip file (see {@link ManifestCommand}). */
+  command?: ManifestCommand;
 }
 
 export interface PluginFileBuilderOptions {
@@ -127,10 +160,12 @@ export class PluginFileBuilder {
     const fileBytes = await Deno.readFile(options.zipFilePath);
     const checksum = await getChecksum(fileBytes);
     console.log(options.zipFilePath + ": " + checksum);
-    this.#output[options.platform] = {
-      "reference": options.zipUrl,
-      "checksum": checksum,
-    };
+    this.addPlatformEntry({
+      platform: options.platform,
+      reference: options.zipUrl,
+      checksum,
+      command: options.command,
+    });
   }
 
   /**
@@ -138,10 +173,24 @@ export class PluginFileBuilder {
    * checksum doesn't correspond to a single file on disk (e.g. it covers
    * a npm tarball that has already been packed and hashed).
    */
-  addPlatformEntry(options: { platform: Platform; reference: string; checksum: string }) {
+  addPlatformEntry(options: AddPlatformEntryOptions) {
+    if (options.command != null && options.command.length === 0) {
+      throw new Error("The command must start with the executable to run.");
+    }
+    if (options.command?.some((item) => item.length === 0)) {
+      throw new Error(`The command can't have an empty item: ${JSON.stringify(options.command)}`);
+    }
+    if (options.command != null) {
+      validateCommandPaths(options.command);
+    }
+    if (options.command != null && options.reference.startsWith("npm:")) {
+      throw new Error(`An npm reference can't have a command, which is only for a zip file: ${options.reference}`);
+    }
     this.#output[options.platform] = {
       "reference": options.reference,
       "checksum": options.checksum,
+      // copied so changing the caller's array doesn't change the output
+      ...(options.command != null ? { "command": [...options.command] } : {}),
     };
   }
 
@@ -607,6 +656,29 @@ function relativePathInside(parent: string, child: string): string | null {
   const c = normalizeSlashes(child);
   if (!c.startsWith(p)) return null;
   return c.substring(p.length);
+}
+
+/** Throws for paths in a command that dprint rejects (see {@link ManifestCommand}). */
+function validateCommandPaths(command: ManifestCommand): void {
+  const executable = command[0];
+  if (!executable.startsWith("./") && /[/\\:]/.test(executable)) {
+    throw new Error(
+      `The command's executable must be a name that's looked up on the path (ex. \`node\`) or a path in the zip file that starts with \`./\`: ${executable}`,
+    );
+  }
+  for (const item of command) {
+    if (item.startsWith("./") && !isPathInDir(item.substring(2))) {
+      throw new Error(`A path in the command that starts with \`./\` must be a file in the zip file: ${item}`);
+    }
+  }
+}
+
+/** Gets whether a relative path stays in the directory it's relative to, on every platform. */
+function isPathInDir(subPath: string): boolean {
+  return subPath.length > 0
+    && !subPath.includes(":")
+    && !/^[/\\]/.test(subPath)
+    && subPath.split(/[/\\]/).every((segment) => segment !== "..");
 }
 
 function normalizeSlashes(path: string): string {
