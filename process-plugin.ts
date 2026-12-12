@@ -43,7 +43,8 @@ export type ManifestPlatform = Platform | "any";
  * executable is either one of those or a name that's looked up on the path.
  * On Windows, that needs to be an `.exe` (ex. `node` works, but not `npx`,
  * which is `npx.cmd`). It's started in the directory of the extracted zip
- * file. Requires dprint 0.67 or later.
+ * file, so relative paths in the arguments are in it. Requires dprint 0.67
+ * or later.
  */
 export type ManifestCommand = [string, ...string[]];
 
