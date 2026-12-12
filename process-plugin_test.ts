@@ -1,8 +1,9 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertThrows } from "@std/assert";
 import { getChecksum } from "./hash.ts";
 import {
   createDprintOrgNpmPackages,
   getStandardZipFileName,
+  type ManifestCommand,
   type Platform,
   PluginFileBuilder,
 } from "./process-plugin.ts";
@@ -69,6 +70,86 @@ Deno.test("PluginFileBuilder outputs canonical schema and matching checksum", as
       await getChecksum(new TextEncoder().encode(builder.outputText())),
     );
   });
+});
+
+Deno.test("PluginFileBuilder adds an entry for any platform with a command", async () => {
+  await withTempDir(async (root) => {
+    const zipPath = `${root}/z.zip`;
+    const bytes = new Uint8Array([1, 2, 3]);
+    await Deno.writeFile(zipPath, bytes);
+
+    const builder = new PluginFileBuilder({ name: "foo", version: "1.0.0" });
+    builder.addPlatformEntry({
+      platform: "linux-x86_64",
+      reference: "https://example.com/foo-linux.zip",
+      checksum: "a",
+    });
+    const command: ManifestCommand = ["node", "./main.mjs"];
+    await builder.addPlatform({
+      platform: "any",
+      zipFilePath: zipPath,
+      zipUrl: "https://example.com/foo.zip",
+      command,
+    });
+    // the output has a copy of the command
+    command[1] = "./other.mjs";
+
+    assertEquals(JSON.parse(builder.outputText()), {
+      schemaVersion: 2,
+      kind: "process",
+      name: "foo",
+      version: "1.0.0",
+      "linux-x86_64": { reference: "https://example.com/foo-linux.zip", checksum: "a" },
+      any: {
+        reference: "https://example.com/foo.zip",
+        checksum: await getChecksum(bytes),
+        command: ["node", "./main.mjs"],
+      },
+    });
+  });
+});
+
+Deno.test("PluginFileBuilder rejects an invalid command", () => {
+  const builder = new PluginFileBuilder({ name: "foo", version: "1.0.0" });
+  assertThrows(
+    // @ts-expect-error the type also requires the executable
+    () => builder.addPlatformEntry({ platform: "any", reference: "./foo.zip", checksum: "a", command: [] }),
+    Error,
+    "The command must start with the executable to run.",
+  );
+  assertThrows(
+    () =>
+      builder.addPlatformEntry({
+        platform: "any",
+        reference: "npm:foo-any@1.0.0/foo",
+        checksum: "a",
+        command: ["node", "./main.mjs"],
+      }),
+    Error,
+    "An npm reference can't have a command, which is only for a zip file: npm:foo-any@1.0.0/foo",
+  );
+  assertThrows(
+    () => builder.addPlatformEntry({ platform: "any", reference: "./foo.zip", checksum: "a", command: ["node", ""] }),
+    Error,
+    `The command can't have an empty item: ["node",""]`,
+  );
+  for (const executable of ["dist/run", ".\\run.exe", "/usr/bin/node", "C:node"]) {
+    assertThrows(
+      () => builder.addPlatformEntry({ platform: "any", reference: "./foo.zip", checksum: "a", command: [executable] }),
+      Error,
+      `The command's executable must be a name that's looked up on the path (ex. \`node\`) or a path in the zip file that starts with \`./\`: ${executable}`,
+    );
+  }
+  for (const item of ["./../other/main.mjs", "./a/..\\..\\main.mjs", ".//etc/main.mjs", "./C:/main.mjs", "./"]) {
+    assertThrows(
+      () =>
+        builder.addPlatformEntry({ platform: "any", reference: "./foo.zip", checksum: "a", command: ["node", item] }),
+      Error,
+      `A path in the command that starts with \`./\` must be a file in the zip file: ${item}`,
+    );
+  }
+  // nothing was added
+  assertEquals(JSON.parse(builder.outputText()).any, undefined);
 });
 
 Deno.test("PluginFileBuilder.writeToPath writes outputText verbatim", async () => {
