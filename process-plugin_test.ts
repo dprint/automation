@@ -133,6 +133,21 @@ Deno.test("PluginFileBuilder rejects an invalid command", () => {
     Error,
     `The command can't have an empty item: ["node",""]`,
   );
+  for (const executable of ["dist/run", ".\\run.exe", "/usr/bin/node", "C:node"]) {
+    assertThrows(
+      () => builder.addPlatformEntry({ platform: "any", reference: "./foo.zip", checksum: "a", command: [executable] }),
+      Error,
+      `The command's executable must be a name that's looked up on the path (ex. \`node\`) or a path in the zip file that starts with \`./\`: ${executable}`,
+    );
+  }
+  for (const item of ["./../other/main.mjs", "./a/..\\..\\main.mjs", ".//etc/main.mjs", "./C:/main.mjs", "./"]) {
+    assertThrows(
+      () =>
+        builder.addPlatformEntry({ platform: "any", reference: "./foo.zip", checksum: "a", command: ["node", item] }),
+      Error,
+      `A path in the command that starts with \`./\` must be a file in the zip file: ${item}`,
+    );
+  }
   // nothing was added
   assertEquals(JSON.parse(builder.outputText()).any, undefined);
 });

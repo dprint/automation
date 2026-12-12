@@ -64,7 +64,7 @@ await builder.addPlatform({
 });
 ```
 
-The command's arguments go before the ones dprint provides. Items that start with `./` are paths in the extracted zip file, which must exist, and an executable without one is looked up on the path. On Windows, that needs to be an `.exe` (ex. `node` works, but not `npx`, which is `npx.cmd`).
+The command's arguments go before the ones dprint provides. Items that start with `./` are paths in the extracted zip file, which must exist and can't be outside of it. The executable is either one of those or a name that's looked up on the path. On Windows, that needs to be an `.exe` (ex. `node` works, but not `npx`, which is `npx.cmd`). The plugin is started in the directory of the extracted zip file rather than where dprint runs.
 
 ## Publishing a Config Schema
 

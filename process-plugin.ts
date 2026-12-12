@@ -39,9 +39,11 @@ export type ManifestPlatform = Platform | "any";
  * The executable and arguments to run instead of the executable with the
  * plugin's name in the zip file (ex. `["node", "./main.mjs"]`), which go
  * before the arguments dprint provides. Items that start with `./` are paths
- * in the extracted zip file, which must exist, and an executable without one
- * is looked up on the path. On Windows, that needs to be an `.exe` (ex. `node`
- * works, but not `npx`, which is `npx.cmd`). Requires dprint 0.67 or later.
+ * in the extracted zip file, which must exist and can't be outside of it. The
+ * executable is either one of those or a name that's looked up on the path.
+ * On Windows, that needs to be an `.exe` (ex. `node` works, but not `npx`,
+ * which is `npx.cmd`). It's started in the directory of the extracted zip
+ * file. Requires dprint 0.67 or later.
  */
 export type ManifestCommand = [string, ...string[]];
 
@@ -177,6 +179,9 @@ export class PluginFileBuilder {
     }
     if (options.command?.some((item) => item.length === 0)) {
       throw new Error(`The command can't have an empty item: ${JSON.stringify(options.command)}`);
+    }
+    if (options.command != null) {
+      validateCommandPaths(options.command);
     }
     if (options.command != null && options.reference.startsWith("npm:")) {
       throw new Error(`An npm reference can't have a command, which is only for a zip file: ${options.reference}`);
@@ -651,6 +656,29 @@ function relativePathInside(parent: string, child: string): string | null {
   const c = normalizeSlashes(child);
   if (!c.startsWith(p)) return null;
   return c.substring(p.length);
+}
+
+/** Throws for paths in a command that dprint rejects (see {@link ManifestCommand}). */
+function validateCommandPaths(command: ManifestCommand): void {
+  const executable = command[0];
+  if (!executable.startsWith("./") && /[/\\:]/.test(executable)) {
+    throw new Error(
+      `The command's executable must be a name that's looked up on the path (ex. \`node\`) or a path in the zip file that starts with \`./\`: ${executable}`,
+    );
+  }
+  for (const item of command) {
+    if (item.startsWith("./") && !isPathInDir(item.substring(2))) {
+      throw new Error(`A path in the command that starts with \`./\` must be a file in the zip file: ${item}`);
+    }
+  }
+}
+
+/** Gets whether a relative path stays in the directory it's relative to, on every platform. */
+function isPathInDir(subPath: string): boolean {
+  return subPath.length > 0
+    && !subPath.includes(":")
+    && !/^[/\\]/.test(subPath)
+    && subPath.split(/[/\\]/).every((segment) => segment !== "..");
 }
 
 function normalizeSlashes(path: string): string {
