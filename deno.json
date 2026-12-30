@@ -1,16 +1,28 @@
 {
   "name": "@dprint/automation",
+  "tasks": {
+    "generate": "deno run -A gagen"
+  },
   "imports": {
     "dax": "jsr:@david/dax@0.45.0",
     "semver": "jsr:@std/semver@1",
     "@std/assert": "jsr:@std/assert@1",
-    "@dprint/formatter": "npm:@dprint/formatter@0.6.0"
+    "@dprint/formatter": "npm:@dprint/formatter@0.6.0",
+    "gagen": "npm:gagen@^0.10.0"
   },
   "exports": {
     ".": "./mod.ts",
     "./tasks/publish-release": "./tasks/publish-release.ts",
     "./tasks/publish-schema": "./tasks/publish-schema.ts",
     "./tasks/release-schema": "./tasks/release-schema.ts"
+  },
+  "exclude": [
+    ".github/workflows/*.generated.yml"
+  ],
+  "publish": {
+    "exclude": [
+      ".github"
+    ]
   },
   "lint": {
     "rules": {

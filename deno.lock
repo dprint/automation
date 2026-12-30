@@ -16,7 +16,8 @@
     "jsr:@std/path@^1.1.4": "1.1.4",
     "jsr:@std/semver@1": "1.0.8",
     "npm:@dprint/formatter@0.6.0": "0.6.0",
-    "npm:dprint@*": "0.52.0"
+    "npm:dprint@*": "0.52.0",
+    "npm:gagen@0.10": "0.10.0"
   },
   "jsr": {
     "@david/console-static-text@0.3.4": {
@@ -164,6 +165,10 @@
       ],
       "scripts": true,
       "bin": true
+    },
+    "gagen@0.10.0": {
+      "integrity": "sha512-0nbZPiM+XTAAJMUZNR5xaT7RDjG9ceoiCvKu1K8kOh2/wHthKAjp7YhMH7AV/taTp7dzDoN1cPTIwOmax7wV4g==",
+      "bin": true
     }
   },
   "workspace": {
@@ -171,7 +176,8 @@
       "jsr:@david/dax@0.45.0",
       "jsr:@std/assert@1",
       "jsr:@std/semver@1",
-      "npm:@dprint/formatter@0.6.0"
+      "npm:@dprint/formatter@0.6.0",
+      "npm:gagen@0.10"
     ]
   }
 }
